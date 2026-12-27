@@ -1,0 +1,80 @@
+//!
+use proc_macro::TokenStream;
+use quote::quote;
+use syn::{LitStr, parse_macro_input};
+
+#[proc_macro]
+pub fn include_sql(input: TokenStream) -> TokenStream {
+    let path = parse_macro_input!(input as LitStr);
+
+    // why u8 ?
+    // All relevant SQL delimiter are ASCII characters
+    // In UTF-8 it is imposible that ASCII bytes neve appear inside multibyte character, because of 0xXX format
+    // So character can be safely match individual bytes whitout decoding Unicode characters
+    let v_content: Vec<u8> = std::fs::read(path.value())
+        .unwrap_or_else(|err| panic!("Cannot read SQL file {}: {err}", path.value()));
+
+    let mut final_text_utf8 = Vec::with_capacity(v_content.len());
+    let mut chars = v_content.into_iter().peekable();
+    //If this variable is some, this mean that the loop is in a comment
+    //So that implies that no fuking shit can be removed from original SQL file
+    let mut quote_char: Option<u8> = None;
+    let mut pending_space = false;
+    while let Some(c) = chars.next() {
+        match c {
+            //comments
+            b'"' | b'\'' | b'`' => {
+                pending_space = false;
+
+                final_text_utf8.push(c); //anyway push the character
+                if let Some(quote) = quote_char {
+                    if c == quote {
+                        if chars.next_if_eq(&quote).is_some() {
+                            //quotes inside the same quote Exmaple " Hey ""Paco""" " ,
+                            //  this generate -> \Hey "Paco"\ value by SLQ
+                            final_text_utf8.push(quote);
+                        } else {
+                            //Close quotes
+                            quote_char = None
+                        }
+                    }
+                } else {
+                    //open quotes
+                    quote_char = Some(c);
+                }
+            }
+            //This mean that we are inside quote marks section, so all must be literal in the final outpur string
+            _ if quote_char.is_some() => final_text_utf8.push(c),
+            b'-' if chars.next_if_eq(&b'-').is_some() => {
+                chars.find(|&ch| ch == b'\n');
+                {
+                    pending_space = true;
+                }
+            }
+            b'/' if chars.next_if_eq(&b'*').is_some() => {
+                while let Some(c) = chars.next() {
+                    if c == b'*' && chars.next_if_eq(&b'/').is_some() {
+                        break;
+                    }
+                }
+                pending_space = true;
+            }
+
+            b' ' | b'\t' | b'\n' | b'\r' | b'\x0C' => pending_space = true,
+            _ => {
+                if pending_space && !final_text_utf8.is_empty() {
+                    final_text_utf8.push(b' '); // put the pending space that was not put before
+                    //On this way we can erase stupid spaces file SELECT      *     FROM cars; and
+                    //  convert it to SELECT * FROM cars;
+                }
+                pending_space = false;
+                final_text_utf8.push(c);
+            }
+        }
+    }
+    let output = String::from_utf8(final_text_utf8).expect("Minified SQL contains invalid UTF-8");
+    quote! {
+        #output
+    }
+    .into()
+}
