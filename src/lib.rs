@@ -67,7 +67,45 @@ pub fn include_sql(input: TokenStream) -> TokenStream {
                 }
                 pending_space = true;
             }
+            //open brackets works like quotes, but it closes with ], not with another [
+            b'[' => {
+                if pending_space && !final_text_utf8.is_empty() {
+                    final_text_utf8.push(b' ');
+                }
+                pending_space = false;
 
+                final_text_utf8.push(c);
+                chars.by_ref().find(|&ch| {
+                    final_text_utf8.push(ch);
+                    ch == b']'
+                });
+            }
+            //This is the part of variable with parenthesis, this ugly thing of sqlite must
+            // preserve text into parenthesis in variables
+            b'$' | b'@' | b':' | b'#' => {
+                if pending_space && !final_text_utf8.is_empty() {
+                    final_text_utf8.push(b' ');
+                }
+                pending_space = false;
+                final_text_utf8.push(c);
+
+                let mut has_name = false;
+
+                while chars.peek().is_some_and(|b| {
+                    b.is_ascii_alphabetic() || *b >= 0x80 || matches!(b, b'_' | b'$')
+                }) {
+                    final_text_utf8.push(chars.next().unwrap());
+                    has_name = true;
+                }
+
+                //Copy until ) , SQLite does not allow spaces inside
+                if has_name && chars.peek() == Some(&b'(') {
+                    chars.by_ref().find(|&ch| {
+                        final_text_utf8.push(ch);
+                        ch == b')'
+                    });
+                }
+            }
             b' ' | b'\t' | b'\n' | b'\r' | b'\x0C' => pending_space = true,
             _ => {
                 if pending_space && !final_text_utf8.is_empty() {
