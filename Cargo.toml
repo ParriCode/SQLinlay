@@ -3,8 +3,14 @@ proc-macro = true
 
 [package]
 name = "sqlinlay"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
+description = "A lightweight procedural macro that embeds and minifies SQL at compile time"
+license = "CC0-1.0"
+repository = "https://github.com/ParriCode/SQLinlay"
+readme = "README.md"
+keywords = ["sql", "sqlite", "macro", "minify", "embed"]
+categories = ["database", "development-tools"]
 
 [features]
 default = ["sqlite"]

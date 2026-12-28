@@ -119,8 +119,14 @@ pub fn include_sql(input: TokenStream) -> TokenStream {
         }
     }
     let output = String::from_utf8(final_text_utf8).expect("Minified SQL contains invalid UTF-8");
-    quote! {
+    //Cargo only tracks files used by include_bytes!, so this forces a rebuild when the SQL changes
+    let full_path = std::fs::canonicalize(path.value()).expect("Cannot resolve SQL file path");
+    let full_path = full_path
+        .to_str()
+        .expect("SQL file path is not valid UTF-8");
+    quote! {{
+        const _: &[u8] = include_bytes!(#full_path);
         #output
-    }
+    }}
     .into()
 }
