@@ -75,8 +75,3 @@ Also, rust macro bring to us zero abstraction cost.
 ## Scope
 
 SQLinlay is intentionally limited to lexical minification. SQL syntax validation, schema verification, query optimization and execution are outside the scope of this library.
-
-## Limitations
-
-- Identifiers in square brackets (`[my  column]`) are not treated as quoted. Use double quotes or backticks instead.
-- Changing only the `.sql` file may not trigger a rebuild, because Cargo does not track it.
