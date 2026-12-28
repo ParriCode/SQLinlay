@@ -92,7 +92,7 @@ pub fn include_sql(input: TokenStream) -> TokenStream {
                 let mut has_name = false;
 
                 while chars.peek().is_some_and(|b| {
-                    b.is_ascii_alphabetic() || *b >= 0x80 || matches!(b, b'_' | b'$')
+                    b.is_ascii_alphanumeric() || *b >= 0x80 || matches!(b, b'_' | b'$')
                 }) {
                     final_text_utf8.push(chars.next().unwrap());
                     has_name = true;
