@@ -6,7 +6,15 @@ name = "sqlinlay"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = ["sqlite"]
+# SQL dialects. SQLite is the only one supported for now
+sqlite = []
+
 [dependencies]
 proc-macro2 = "1.0.113"
 quote = "1.0.47"
 syn = "3.0.11"
+
+[dev-dependencies]
+rusqlite = { version = "0.44.0", features = ["bundled"] }

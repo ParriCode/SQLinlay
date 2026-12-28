@@ -1,4 +1,8 @@
-//!
+#![doc = include_str!("../README.md")]
+
+#[cfg(not(feature = "sqlite"))]
+compile_error!("sqlinlay only supports a SQLlite dialect (for now): enable the `sqlite` feature");
+
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::{LitStr, parse_macro_input};
@@ -24,9 +28,13 @@ pub fn include_sql(input: TokenStream) -> TokenStream {
         match c {
             //comments
             b'"' | b'\'' | b'`' => {
+                //This solve a bug where space before quotes is erased
+                if pending_space && !final_text_utf8.is_empty() {
+                    final_text_utf8.push(b' ');
+                }
                 pending_space = false;
+                final_text_utf8.push(c);
 
-                final_text_utf8.push(c); //anyway push the character
                 if let Some(quote) = quote_char {
                     if c == quote {
                         if chars.next_if_eq(&quote).is_some() {
