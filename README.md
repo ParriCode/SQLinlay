@@ -27,7 +27,7 @@ is embedded in your binary as:
 SELECT id, name FROM users WHERE status = 'on  hold';
 ```
 
-The path is relative to the directory where `rustc` runs, usually the root of the package or workspace. It is **not** relative to the `.rs` file, unlike `include_str!()`.
+The path is relative to the directory of your crate's `Cargo.toml`, also inside a workspace. It is **not** relative to the `.rs` file, unlike `include_str!()`.
 
 ## Examples
 

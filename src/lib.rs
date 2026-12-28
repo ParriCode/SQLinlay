@@ -10,13 +10,30 @@ use syn::{LitStr, parse_macro_input};
 #[proc_macro]
 pub fn include_sql(input: TokenStream) -> TokenStream {
     let path = parse_macro_input!(input as LitStr);
+    //Compile error that points to the path written by the user
+    let error = |msg: String| -> TokenStream {
+        syn::Error::new(path.span(), msg).to_compile_error().into()
+    };
+
+    //The path starts at the Cargo.toml of the crate that uses the macro, also inside a workspace
+    let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") else {
+        return error("CARGO_MANIFEST_DIR is not set, include_sql! needs cargo".to_string());
+    };
+    let full_path = std::path::Path::new(&root).join(path.value());
 
     // why u8 ?
     // All relevant SQL delimiter are ASCII characters
     // In UTF-8 it is imposible that ASCII bytes neve appear inside multibyte character, because of 0xXX format
     // So character can be safely match individual bytes whitout decoding Unicode characters
-    let v_content: Vec<u8> = std::fs::read(path.value())
-        .unwrap_or_else(|err| panic!("Cannot read SQL file {}: {err}", path.value()));
+    let v_content: Vec<u8> = match std::fs::read(&full_path) {
+        Ok(content) => content,
+        Err(err) => {
+            return error(format!(
+                "Cannot read SQL file {}: {err}",
+                full_path.display()
+            ));
+        }
+    };
 
     let mut final_text_utf8 = Vec::with_capacity(v_content.len());
     let mut chars = v_content.into_iter().peekable();
@@ -118,12 +135,19 @@ pub fn include_sql(input: TokenStream) -> TokenStream {
             }
         }
     }
-    let output = String::from_utf8(final_text_utf8).expect("Minified SQL contains invalid UTF-8");
+    let Ok(output) = String::from_utf8(final_text_utf8) else {
+        return error(format!(
+            "SQL file {} is not valid UTF-8",
+            full_path.display()
+        ));
+    };
     //Cargo only tracks files used by include_bytes!, so this forces a rebuild when the SQL changes
-    let full_path = std::fs::canonicalize(path.value()).expect("Cannot resolve SQL file path");
-    let full_path = full_path
-        .to_str()
-        .expect("SQL file path is not valid UTF-8");
+    let Some(full_path) = full_path.to_str() else {
+        return error(format!(
+            "The path {} is not valid UTF-8",
+            full_path.display()
+        ));
+    };
     quote! {{
         const _: &[u8] = include_bytes!(#full_path);
         #output
