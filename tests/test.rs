@@ -15,11 +15,18 @@ const OPERATORS: usize = 0;
 const GLUED_COMMENTS: usize = 1;
 const QUOTED_ALIAS: usize = 2;
 const FINAL_QUERY: usize = 3;
+const BRACKETS: usize = 4;
+const VARIABLES: usize = 5;
 
 /// Ejecuta el script y devuelve la base de datos y las filas de cada SELECT.
 /// No se miran los nombres de columna: SQLite los saca del texto fuente,
 /// asi que pueden cambiar al quitar comentarios.
 fn run(sql: &str) -> (Connection, Vec<Rows>) {
+    run_until(sql, usize::MAX)
+}
+
+/// Como `run`, pero se para tras `max` SELECT. Asi una parte rota no hace fallar a las anteriores.
+fn run_until(sql: &str, max: usize) -> (Connection, Vec<Rows>) {
     let conn = Connection::open_in_memory().unwrap();
     let mut selects = Vec::new();
     let mut batch = Batch::new(&conn, sql);
@@ -30,13 +37,21 @@ fn run(sql: &str) -> (Connection, Vec<Rows>) {
         } else {
             selects.push(fetch(&mut stmt, cols));
         }
+        if selects.len() == max {
+            break;
+        }
     }
     (conn, selects)
 }
 
 fn fetch(stmt: &mut rusqlite::Statement<'_>, cols: usize) -> Rows {
-    stmt.query_map([], |row| (0..cols).map(|i| row.get(i)).collect())
-        .unwrap()
+    // Cada variable recibe su propio nombre como valor, para comprobar que no cambia
+    for i in 1..=stmt.parameter_count() {
+        let name = stmt.parameter_name(i).unwrap().to_owned();
+        stmt.raw_bind_parameter(i, name).unwrap();
+    }
+    stmt.raw_query()
+        .mapped(|row| (0..cols).map(|i| row.get(i)).collect())
         .collect::<Result<_, _>>()
         .unwrap()
 }
@@ -50,7 +65,7 @@ fn table(conn: &Connection) -> Rows {
 
 /// Lee del SQL minificado la nota guardada en la fila `name`.
 fn note(name: &str) -> String {
-    let (conn, _) = run(MINIFIED);
+    let (conn, _) = run_until(MINIFIED, 1);
     conn.query_row(
         r#"SELECT note FROM "my  table" WHERE name = ?1"#,
         [name],
@@ -60,7 +75,7 @@ fn note(name: &str) -> String {
 }
 
 fn select(index: usize) -> Rows {
-    run(MINIFIED).1.swap_remove(index)
+    run_until(MINIFIED, index + 1).1.swap_remove(index)
 }
 
 fn text(s: &str) -> Value {
@@ -81,7 +96,10 @@ fn comments_are_removed() {
         "y otro",
         "comentario final",
     ] {
-        assert!(!MINIFIED.contains(comment), "queda el comentario {comment:?}");
+        assert!(
+            !MINIFIED.contains(comment),
+            "queda el comentario {comment:?}"
+        );
     }
 }
 
@@ -96,9 +114,13 @@ fn whitespace_is_collapsed() {
 
 #[test]
 fn quoted_identifiers_are_preserved() {
-    let (conn, _) = run(MINIFIED);
+    let (conn, _) = run_until(MINIFIED, 1);
     let name: String = conn
-        .query_row("SELECT name FROM sqlite_master WHERE type = 'table'", [], |row| row.get(0))
+        .query_row(
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert_eq!(name, "my  table");
 }
@@ -179,6 +201,24 @@ fn final_query() {
         .map(|mut row| row.swap_remove(0))
         .collect();
     assert_eq!(names, ["escaped", "block", "dash"].map(text));
+}
+
+#[test]
+fn bracket_identifiers_are_preserved() {
+    assert_eq!(select(BRACKETS), [[1, 2, 3, 4].map(Value::Integer)]);
+}
+
+#[test]
+fn variables_with_parentheses_are_preserved() {
+    let names = ["$cfg(a--b)", "$cfg(it's)", "@cfg(/*x*/)", ":ns::cfg(key)"];
+    assert_eq!(select(VARIABLES)[0][..4], names.map(text));
+}
+
+#[test]
+fn only_first_parentheses_belong_to_variable() {
+    // El segundo parentesis es SQL normal: su comentario se cambia por un espacio
+    assert!(MINIFIED.contains("$cfg(a--b)IN( )"));
+    assert_eq!(select(VARIABLES)[0][4], Value::Integer(0));
 }
 
 // ---------- General ----------
