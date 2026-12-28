@@ -47,5 +47,5 @@ SELECT   [my  col],   [a -- b],   [it's],   [/* x */]
 FROM     (SELECT 1 AS "my  col", 2 AS "a -- b", 3 AS "it's", 4 AS "/* x */");
 
 -- Variables con paréntesis: lo de dentro forma parte del nombre de la variable
-SELECT   $cfg(a--b),   $cfg(it's),   @cfg(/*x*/),   :ns::cfg(key),
+SELECT   $cfg2(a--b),   $cfg(it's),   @cfg(/*x*/),   :ns::cfg(key),
          $cfg(a--b)IN(/**/);   -- el segundo paréntesis ya es SQL normal   /* sin salto de línea al final */ -- comentario final sin \n

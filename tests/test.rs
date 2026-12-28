@@ -210,7 +210,7 @@ fn bracket_identifiers_are_preserved() {
 
 #[test]
 fn variables_with_parentheses_are_preserved() {
-    let names = ["$cfg(a--b)", "$cfg(it's)", "@cfg(/*x*/)", ":ns::cfg(key)"];
+    let names = ["$cfg2(a--b)", "$cfg(it's)", "@cfg(/*x*/)", ":ns::cfg(key)"];
     assert_eq!(select(VARIABLES)[0][..4], names.map(text));
 }
 
